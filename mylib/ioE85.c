@@ -37,6 +37,7 @@ File: printf.c
 
 */
 
+#include <stdarg.h>
 #include <avr/io.h>
 #include "USARTE85.h"
 #include "ioE85.h"

@@ -1,7 +1,7 @@
 #include <avr/io.h>
 #include "USARTE85.h"   			// UART initializations
 #include "ioE85.h"    
-#include <avr/delay.h>	
+#include <util/delay.h>	
 #include <avr/interrupt.h>  		// Includes Interrupts
 #include "i2c.h"
 #include "txlib.h"
@@ -9,25 +9,29 @@
 #include "rxlib.h"
 #include "SteeringLib.h"
 #include "motorlib.h"
+#include "ultrasonic.h"
+#include "mazeLib.h"
 
-#define MOTOR1 0x26
-#define MOTOR2 0x0E
+#define MODE_MANUAL 0
+#define MODE_MAZE 1
 
 nRF24L01 *setup_rf(void);
-void tx(uint16_t xcoord, uint16_t ycoord, nRF24L01 *rf);
+void tx(uint16_t xcoord, uint16_t ycoord, uint8_t mazeMode, nRF24L01 *rf);
 uint16_t * rx(uint16_t returnVal[], nRF24L01 *rf);
 
 volatile uint8_t rf_interrupt = 0;
+volatile int buttonPress = 0;
 
 int main(void) {
 
 	initShield();
+	mazeInit();
 	
 	nRF24L01 *rf; // struct that holds all of the relevant rf info 
 	rf = setup_rf();  // setup chip (pin assignments, interrupt, etc)
 	
 	uint16_t final[3];
-	uint16_t returnVal[3];
+	uint16_t returnVal[3] = {0};   // default to manual mode until a packet arrives
 	uint16_t *address;
 	uint16_t *recievedData;
 	
@@ -35,6 +39,7 @@ int main(void) {
 	uint16_t ycoord;
 	
 	uint8_t direction;
+	uint8_t mode;
 	
 	printf("\r\nHello world!\r\n");
 	
@@ -45,6 +50,18 @@ int main(void) {
 		
 		xcoord = returnVal[0];
 		ycoord = returnVal[1];
+		mode = (uint8_t)returnVal[2];
+		
+		if (mode == MODE_MAZE) {	// autonomous: joystick input is ignored
+			mazeStep();
+			
+			rf = setup_rf();
+			_delay_ms(10);
+			
+			printf("\r\nRestart Loop (maze)\r\n");
+			cli();
+			continue;
+		}
 		
 		if (ycoord >= 145) {
 			direction = 0;
@@ -69,8 +86,8 @@ int main(void) {
 			then add 500 (the minimum speed before motors stall out) so the range inserted into motor function is 500-4000
 		*/
 		
-		motorrun(ycoord, MOTOR1, direction);  //Runs the motor at ycoord given from if statement above, address specific motor, and gives direction of wheel
-		motorrun(ycoord, MOTOR2, direction);
+		motorRun(ycoord, MOTOR1, direction);  //Runs the motor at ycoord given from if statement above, address specific motor, and gives direction of wheel
+		motorRun(ycoord, MOTOR2, direction);
 		
 		steer(xcoord);  //Sets Steering Degree
 		
@@ -84,7 +101,6 @@ int main(void) {
 		
 		
 		printf("\r\nRestart Loop\r\n");	
-		buttonPress = 1;
 		cli();
 	}
 	
@@ -120,7 +136,7 @@ nRF24L01 *setup_rf(void) {
     return rf;
 }
 
-void tx(uint16_t xcoord, uint16_t ycoord, nRF24L01 *rf) {
+void tx(uint16_t xcoord, uint16_t ycoord, uint8_t mazeMode, nRF24L01 *rf) {
 	
 /* This first section contains setups for use on the transmission side */
     uint8_t to_address[6] = "david"; // packet address - FIVE characters    
@@ -144,7 +160,8 @@ void tx(uint16_t xcoord, uint16_t ycoord, nRF24L01 *rf) {
 	printf("Welcome to the RF Message Transmitter!\n\r");
     uint8_t xvalue = xcoord8bit;  // assemble some data - maybe coming from the joystick?
     uint8_t yvalue = ycoord8bit; // You choose format of your own data - up to 32 bytes total
-    uint8_t other[10] = "Secret :)"; 
+    uint8_t other[10] = {0};
+    other[0] = mazeMode; // mode flag: 0 = manual, 1 = maze
     assembleMessage(&msg, xvalue, yvalue, other);      
     state = SEND;
     
@@ -223,14 +240,15 @@ uint16_t * rx(uint16_t returnVal[], nRF24L01 *rf) {
             if (nRF24L01_data_received(rf)) {
                 nRF24L01_read_received_data(rf, &msg); //extract msg
                 disAssembleMessage(&msg, &xvalue, &yvalue, other); //interpret
-                printf("x = %u, y = %u, other = %s\r\n", xvalue, yvalue, other);
+                printf("x = %u, y = %u, mode = %u\r\n", xvalue, yvalue, other[0]);
 				returnVal[0] = xvalue;
 				returnVal[1] = yvalue;
-				returnVal[2] = other;
+				returnVal[2] = other[0]; // mode flag
             }
         }
 		printf("\r\nThe Counter is at: %u", counter);
 		counter++;
     }
 	printf("\r\nI'm Done.");
+	return returnVal;
 }
