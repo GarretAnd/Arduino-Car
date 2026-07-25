@@ -187,11 +187,11 @@ ISR(PCINT2_vect) {
   	SMCR &= ~(0x01);
 	if (buttonPress == 0) {
 		buttonPress = 1;
+		mazeMode = !mazeMode;   // a press that wakes the controller also toggles maze mode
 	}
 	else {
 		buttonPress = 0;
 	}
-	mazeMode = !mazeMode;   // button also toggles autonomous maze mode
 }
 
 uint16_t * rx(uint16_t returnVal[], nRF24L01 *rf) {

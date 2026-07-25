@@ -31,7 +31,7 @@ int main(void) {
 	rf = setup_rf();  // setup chip (pin assignments, interrupt, etc)
 	
 	uint16_t final[3];
-	uint16_t returnVal[3];
+	uint16_t returnVal[3] = {0};   // default to manual mode until a packet arrives
 	uint16_t *address;
 	uint16_t *recievedData;
 	
