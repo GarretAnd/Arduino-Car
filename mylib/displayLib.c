@@ -26,7 +26,7 @@ void counterDisplay(int16_t speed) {
 		0x7C, /* b */
 		0x39, /* C */
 		0x5E, /* d */
-		0x79, /* E *
+		0x79, /* E */
 		0x71, /* F */
 	};
 	

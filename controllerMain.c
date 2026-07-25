@@ -1,7 +1,7 @@
 #include <avr/io.h>
 #include "USARTE85.h"   			// UART initializations
 #include "ioE85.h"    
-#include <avr/delay.h>	
+#include <util/delay.h>	
 #include <avr/interrupt.h>  		// Includes Interrupts
 #include "i2c.h"
 #include "JoySticklib.h"
@@ -12,13 +12,14 @@
 #include "rxlib.h"
 
 nRF24L01 *setup_rf(void);
-void tx(uint16_t xcoord, uint16_t ycoord, nRF24L01 *rf);
+void tx(uint16_t xcoord, uint16_t ycoord, uint8_t mazeMode, nRF24L01 *rf);
 void SleepModeInit(void);
 void initPinChangeInterrupt(void);
 uint16_t * rx(uint16_t returnVal[], nRF24L01 *rf);
 
 volatile uint8_t rf_interrupt = 0;
 volatile int buttonPress = 0;
+volatile uint8_t mazeMode = 0;   // 0 = manual joystick control, 1 = autonomous maze mode
 
 int main(void) {
 	
@@ -55,7 +56,7 @@ int main(void) {
 		printf("\n\rX: %u", final[0]);
 		printf("\n\rY: %u", final[1]);
 		
-		tx(final[0], final[1], rf);
+		tx(final[0], final[1], mazeMode, rf);
 		
 		_delay_ms(10);
 		
@@ -68,6 +69,7 @@ int main(void) {
 		printf("\r\nReturn Value X: %u", returnVal[0]);
 		printf("\r\nReturn Value Y: %u", returnVal[1]);
 		printf("\r\nReturn Value Other: %u", returnVal[2]);
+		printf("\r\nMaze Mode: %u", mazeMode);
 		
 		counterDisplay(returnVal[1]);	
 		
@@ -108,7 +110,7 @@ nRF24L01 *setup_rf(void) {
     return rf;
 }
 
-void tx(uint16_t xcoord, uint16_t ycoord, nRF24L01 *rf) {
+void tx(uint16_t xcoord, uint16_t ycoord, uint8_t mazeMode, nRF24L01 *rf) {
 	
 /* This first section contains setups for use on the transmission side */
     uint8_t to_address[6] = "david"; // packet address - FIVE characters    
@@ -132,7 +134,8 @@ void tx(uint16_t xcoord, uint16_t ycoord, nRF24L01 *rf) {
 	printf("Welcome to the RF Message Transmitter!\n\r");
     uint8_t xvalue = xcoord8bit;  // assemble some data - maybe coming from the joystick?
     uint8_t yvalue = ycoord8bit; // You choose format of your own data - up to 32 bytes total
-    uint8_t other[10] = "Secret :)"; 
+    uint8_t other[10] = {0};
+    other[0] = mazeMode; // mode flag: 0 = manual, 1 = maze
     assembleMessage(&msg, xvalue, yvalue, other);      
     state = SEND;
     
@@ -188,6 +191,7 @@ ISR(PCINT2_vect) {
 	else {
 		buttonPress = 0;
 	}
+	mazeMode = !mazeMode;   // button also toggles autonomous maze mode
 }
 
 uint16_t * rx(uint16_t returnVal[], nRF24L01 *rf) {
@@ -211,14 +215,15 @@ uint16_t * rx(uint16_t returnVal[], nRF24L01 *rf) {
             if (nRF24L01_data_received(rf)) {
                 nRF24L01_read_received_data(rf, &msg); //extract msg
                 disAssembleMessage(&msg, &xvalue, &yvalue, other); //interpret
-                printf("x = %u, y = %u, other = %s\r\n", xvalue, yvalue, other);
+                printf("x = %u, y = %u, mode = %u\r\n", xvalue, yvalue, other[0]);
 				returnVal[0] = xvalue;
 				returnVal[1] = yvalue;
-				returnVal[2] = other;
+				returnVal[2] = other[0]; // mode flag
             }
         }
 		printf("\r\nThe Counter is at: %u", counter);
 		counter++;
     }
 	printf("\r\nI'm Done.");
+	return returnVal;
 }
